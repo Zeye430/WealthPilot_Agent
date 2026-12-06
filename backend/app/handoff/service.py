@@ -25,6 +25,7 @@ from app.core.i18n import L, is_en, use_locale
 from app.customers.base import get_customer_info_system
 from app.customers.needs import get_needs
 from app.db.models import Handoff, HandoffEvent, Message
+from app.events.service import EventType, record_event
 from app.products.catalog import load_catalog
 
 PENDING = "PENDING"
@@ -281,6 +282,14 @@ def create_request(
     db.add(handoff)
     db.flush()
     _record(db, handoff, None, "AI", now)
+    record_event(
+        db,
+        customer_id,
+        EventType.HANDOFF_REQUESTED,
+        now,
+        conversation_id=conversation_id,
+        payload={"reason": reason, "handoff_id": handoff.id},
+    )
     return handoff
 
 

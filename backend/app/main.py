@@ -14,6 +14,7 @@ from app.api import (
     auth,
     chat,
     customers,
+    feedback,
     handoffs,
     health,
     ops,
@@ -103,6 +104,7 @@ app.include_router(purchases.router)
 app.include_router(reminders.router)
 app.include_router(speech.router)
 app.include_router(ops.router)
+app.include_router(feedback.router)
 app.include_router(
     bank_sim_api.router
 )  # simulated mobile banking (demo); returns 404 when BANK_SIM_ENABLED=false

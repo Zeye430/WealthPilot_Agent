@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.observability import METRICS, current_request_id
 from app.db.models import TurnMetric
 from app.db.session import get_engine
+from app.events.service import event_counts, feedback_summary, funnel, unanswered_reasons
 from app.llm.telemetry import TurnTelemetry
 
 logger = logging.getLogger(__name__)
@@ -262,4 +263,9 @@ def overview(db: Session, now: datetime, hours: int) -> dict:
         "tools": {name: dict(c) for name, c in sorted(tool_stats.items())},
         "series": series,
         "recent": recent,
+        # Business outcomes: counts only, never customer IDs
+        "funnel": funnel(db, since),
+        "events": event_counts(db, since),
+        "unanswered": unanswered_reasons(db, since),
+        "feedback": feedback_summary(db, since),
     }

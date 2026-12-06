@@ -102,7 +102,7 @@ export function Icon({ name, size = 22, strokeWidth = 2 }: { name: IconName; siz
   );
 }
 
-export type IconName = "chat" | "grid" | "bell" | "user" | "phone" | "plus" | "logout" | "back" | "send" | "mic" | "close";
+export type IconName = "chat" | "grid" | "bell" | "user" | "phone" | "plus" | "logout" | "back" | "send" | "mic" | "close" | "thumbUp" | "thumbDown";
 
 const ICONS: Record<IconName, ReactNode> = {
   chat: <path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.6A8 8 0 1 1 21 12z" />,
@@ -160,6 +160,20 @@ const ICONS: Record<IconName, ReactNode> = {
     <>
       <path d="M18 6L6 18" />
       <path d="M6 6l12 12" />
+    </>
+  ),
+  thumbUp: (
+    <>
+      <path d="M7 10v11" />
+      <path d="M15 5.9L14 10h5.8a2 2 0 0 1 2 2.3l-1.4 7A2 2 0 0 1 18.4 21H7V10l4-8a3 3 0 0 1 4 3.9z" />
+      <path d="M3 10h4v11H3z" />
+    </>
+  ),
+  thumbDown: (
+    <>
+      <path d="M17 14V3" />
+      <path d="M9 18.1l1-4.1H4.2a2 2 0 0 1-2-2.3l1.4-7A2 2 0 0 1 5.6 3H17v11l-4 8a3 3 0 0 1-4-3.9z" />
+      <path d="M21 14h-4V3h4z" />
     </>
   ),
 };

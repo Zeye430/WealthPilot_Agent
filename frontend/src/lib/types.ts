@@ -255,9 +255,10 @@ export type UIBlock =
   | ComparisonTableBlock;
 
 export type ChatMessage =
-  | { role: "user" | "assistant"; content: string; ui_blocks: UIBlock[] }
+  // id: the stored message ID (assistant replies use it for feedback); absent until the server returns it
+  | { id?: string; role: "user" | "assistant"; content: string; ui_blocks: UIBlock[] }
   // System notices shown only in the frontend (e.g. "assessment completed"), never sent to the backend
-  | { role: "notice"; content: string; ui_blocks: [] };
+  | { id?: undefined; role: "notice"; content: string; ui_blocks: [] };
 
 export type AssessmentSummary = {
   rating: string;
@@ -278,7 +279,7 @@ export type CustomerState = {
 
 export type ChatResponse = {
   conversation_id: string;
-  reply: { content: string; ui_blocks: UIBlock[] };
+  reply: { message_id: string | null; content: string; ui_blocks: UIBlock[] };
   state: CustomerState;
   handoff: HandoffView | null;
 };
@@ -293,7 +294,7 @@ export type ConversationSummary = {
 export type ConversationDetail = {
   id: string;
   title: string | null;
-  messages: { role: "user" | "assistant"; content: string; ui_blocks: UIBlock[] }[];
+  messages: { id: string; role: "user" | "assistant"; content: string; ui_blocks: UIBlock[] }[];
   handoff: HandoffView | null;
 };
 

@@ -261,3 +261,37 @@ class UsedAppTicket(Base):
     jti: Mapped[str] = mapped_column(String(64), primary_key=True)
     used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class CustomerEvent(Base):
+    """What a customer did around products and service: the conversion funnel and, later, the
+    behavior signals for the advisor workspace (UPGRADE_BLUEPRINT §3.5).
+
+    Stores references only (product code, message ID, amounts the customer entered), never chat
+    text. Written in the same transaction as the action it records.
+    """
+
+    __tablename__ = "customer_events"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    customer_id: Mapped[str] = mapped_column(String(64), index=True)
+    conversation_id: Mapped[str | None] = mapped_column(String(32))
+    # see app/events/service.py::EventType
+    type: Mapped[str] = mapped_column(String(32), index=True)
+    product_code: Mapped[str | None] = mapped_column(String(16))
+    payload: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+
+
+class MessageFeedback(Base):
+    """A customer's thumbs up / down on an assistant reply; one row per message, the latest
+    choice wins."""
+
+    __tablename__ = "message_feedback"
+
+    message_id: Mapped[str] = mapped_column(ForeignKey("messages.id"), primary_key=True)
+    customer_id: Mapped[str] = mapped_column(String(64), index=True)
+    rating: Mapped[str] = mapped_column(String(8))  # UP | DOWN
+    reason: Mapped[str | None] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)

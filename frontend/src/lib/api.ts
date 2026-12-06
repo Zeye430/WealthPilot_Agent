@@ -104,6 +104,15 @@ export const sendChat = (message: string, conversationId: string | null) =>
     body: JSON.stringify({ message, conversation_id: conversationId }),
   });
 
+export type FeedbackRating = "UP" | "DOWN";
+export type FeedbackReason = "INACCURATE" | "NOT_HELPFUL" | "HARD_TO_UNDERSTAND" | "OTHER";
+
+export const sendFeedback = (messageId: string, rating: FeedbackRating, reason?: FeedbackReason) =>
+  request<{ message_id: string; rating: FeedbackRating; reason: FeedbackReason | null }>(
+    `/api/v1/messages/${encodeURIComponent(messageId)}/feedback`,
+    { method: "POST", body: JSON.stringify({ rating, reason: reason ?? null }) },
+  );
+
 export const getMe = () => request<CustomerState>("/api/v1/me");
 
 export const getQuestionnaire = () => request<Questionnaire>("/api/v1/assessment/questionnaire");
@@ -296,6 +305,11 @@ export type OpsOverview = {
     tokens: number;
     tool_errors: number;
   }[];
+  /** (customer, product) pairs at each step after an AI recommendation */
+  funnel: { step: "PRODUCT_RECOMMENDED" | "PRODUCT_VIEWED" | "PURCHASE_PREVIEWED" | "PURCHASE_CONFIRMED"; pairs: number }[];
+  events: Record<string, number>;
+  unanswered: Record<string, number>;
+  feedback: { up: number; down: number; up_rate: number | null; down_reasons: Record<string, number> };
   health: {
     status: "ready" | "not_ready";
     checks: Record<string, HealthCheck>;

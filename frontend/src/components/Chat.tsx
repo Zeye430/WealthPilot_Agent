@@ -13,6 +13,7 @@ import { LineChartBlock } from "@/components/blocks/LineChartBlock";
 import { ComparisonTableView, ProductDetailCard, ProductListView } from "@/components/blocks/ProductBlocks";
 import { SourceNote, SourcesView } from "@/components/blocks/SourcesView";
 import { ReadAloud } from "@/components/ReadAloud";
+import { ReplyFeedback } from "@/components/ReplyFeedback";
 import { Icon } from "@/components/ui";
 import { VoiceInput } from "@/components/VoiceInput";
 import { ApiError, getConversation, sendChat } from "@/lib/api";
@@ -115,7 +116,8 @@ export function Chat({ ref, initialConversationId, onStartAssessment, onStateCha
     try {
       const res = await sendChat(message, conversationId);
       setConversationId(res.conversation_id);
-      setMessages((m) => [...m, { role: "assistant", ...res.reply }]);
+      const { message_id, content, ui_blocks } = res.reply;
+      setMessages((m) => [...m, { role: "assistant", id: message_id ?? undefined, content, ui_blocks }]);
       if (res.reply.ui_blocks.some((b) => MATCH_BLOCKS.has(b.type))) onMatched?.();
       onStateChange(res.state);
       onActivity?.();
@@ -293,7 +295,12 @@ function AssistantMessage({ message, onStartAssessment }: { message: ChatMessage
       {message.ui_blocks.map((block, i) => (
         <Block key={i} block={block} onStartAssessment={onStartAssessment} />
       ))}
-      {message.content && <ReadAloud text={message.content} hasBlocks={message.ui_blocks.length > 0} />}
+      {(message.content || message.id) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {message.content && <ReadAloud text={message.content} hasBlocks={message.ui_blocks.length > 0} />}
+          {message.id && <ReplyFeedback messageId={message.id} />}
+        </div>
+      )}
     </div>
   );
 }

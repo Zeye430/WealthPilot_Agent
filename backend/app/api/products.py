@@ -17,6 +17,7 @@ from app.compliance.policy import Permission, evaluate_gate
 from app.compliance.suitability import CustomerContext, evaluate
 from app.core.i18n import L
 from app.db.session import get_session
+from app.events.service import EventType, record_event
 from app.products import presenter
 from app.products.catalog import ProductStatus, ProductType, load_catalog
 from app.products.service import SearchFilters, browse, upcoming
@@ -116,6 +117,7 @@ def product_detail(
     rating: str | None = Depends(customer_rating),
     db: Session = Depends(get_session),
     customer_id: str = Depends(get_customer_id),
+    now: datetime = Depends(get_now),
 ):
     """Product details are open to every customer (objective terms); whether it can be bought is
     decided in code, with the reason."""
@@ -124,6 +126,8 @@ def product_detail(
         raise HTTPException(status_code=404, detail=L("产品不存在", "Product not found"))
     blocked = blocking_reasons(product, rating)
     eligibility = evaluate(product, CustomerContext(risk_rating=rating)) if rating else None
+    record_event(db, customer_id, EventType.PRODUCT_VIEWED, now, product_code=product.code)
+    db.commit()
     return {
         **presenter.detail(product),
         "eligible": eligibility.eligible if eligibility else False,

@@ -10,11 +10,14 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
-from app.api.deps import get_customer_id
+from app.api.deps import get_customer_id, get_now
 from app.api.products import customer_rating
 from app.core.i18n import L
 from app.customers.base import get_customer_info_system
+from app.db.session import get_session
+from app.events.service import EventType, record_event
 from app.products.catalog import Product, load_catalog
 from app.purchases.service import check_purchase, confirmation_view, demo_result, documents
 
@@ -47,9 +50,22 @@ def preview(
     req: PurchaseRequest,
     customer_id: str = Depends(get_customer_id),
     rating: str | None = Depends(customer_rating),
+    db: Session = Depends(get_session),
+    now: datetime = Depends(get_now),
 ):
     product = _product(req.product_code)
     check = check_purchase(product, req.amount, rating, _available_balance(customer_id))
+    if check.allowed:
+        # Only a preview that passed every check puts the customer on the confirmation page
+        record_event(
+            db,
+            customer_id,
+            EventType.PURCHASE_PREVIEWED,
+            now,
+            product_code=product.code,
+            payload={"amount": str(req.amount)},
+        )
+        db.commit()
     return confirmation_view(check, product)
 
 
@@ -58,6 +74,8 @@ def confirm(
     req: ConfirmRequest,
     customer_id: str = Depends(get_customer_id),
     rating: str | None = Depends(customer_rating),
+    db: Session = Depends(get_session),
+    now: datetime = Depends(get_now),
 ):
     product = _product(req.product_code)
     check = check_purchase(product, req.amount, rating, _available_balance(customer_id))
@@ -69,6 +87,15 @@ def confirm(
             status_code=422,
             detail=L("请先阅读并确认：", "Please read and confirm: ") + L("、", ", ").join(missing),
         )
+    record_event(
+        db,
+        customer_id,
+        EventType.PURCHASE_CONFIRMED,
+        now,
+        product_code=product.code,
+        payload={"amount": str(req.amount)},
+    )
+    db.commit()
     return {
         "status": "DEMO_NOT_PLACED",
         "message": demo_result(),

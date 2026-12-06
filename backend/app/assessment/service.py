@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.assessment.scoring import AssessmentResult, load_questionnaire, score_answers
 from app.db.models import RiskAssessment
+from app.events.service import EventType, record_event
 
 PENDING = "PENDING_CONFIRMATION"
 CONFIRMED = "CONFIRMED"
@@ -86,4 +87,7 @@ def confirm(db: Session, customer_id: str, assessment_id: str, now: datetime) ->
     record.confirmed_at = now
     record.expires_at = add_months(now, load_questionnaire().validity_months)
     db.flush()
+    record_event(
+        db, customer_id, EventType.ASSESSMENT_COMPLETED, now, payload={"rating": record.rating}
+    )
     return record

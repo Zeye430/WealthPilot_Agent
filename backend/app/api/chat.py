@@ -41,6 +41,7 @@ from app.customers.context import (
 from app.customers.needs import get_needs
 from app.db.models import Conversation, Message, PolicyDecisionLog, ToolCallLog
 from app.db.session import get_session
+from app.events.service import EventType, recommended_codes, record_event
 from app.handoff.service import (
     STATUS_LABELS,
     active_handoff,
@@ -75,6 +76,8 @@ class ChatRequest(BaseModel):
 
 
 class ChatReply(BaseModel):
+    # ID of the stored assistant message, for feedback
+    message_id: str | None = None
     content: str
     ui_blocks: list[dict]
 
@@ -87,6 +90,7 @@ class ChatResponse(BaseModel):
 
 
 class MessageOut(BaseModel):
+    id: str
     role: str
     content: str
     ui_blocks: list[dict]
@@ -260,25 +264,29 @@ def chat(
     if not fixed_reply and (note := upgrade):
         result["reply"] = f"{result['reply']}\n\n> {note}"
 
-    db.add(Message(conversation_id=conversation.id, role="user", content=req.message))
-    db.add(
-        Message(
-            conversation_id=conversation.id,
-            role="assistant",
-            content=result["reply"],
-            ui_blocks=result["ui_blocks"],
-        )
+    question = Message(conversation_id=conversation.id, role="user", content=req.message)
+    answer = Message(
+        conversation_id=conversation.id,
+        role="assistant",
+        content=result["reply"],
+        ui_blocks=result["ui_blocks"],
     )
+    db.add_all([question, answer])
+    db.flush()
     conversation.updated_at = now
     _log_tool_calls(db, conversation.id, current_turn(result["messages"]))
     for d in result["policy_decisions"]:
         db.add(PolicyDecisionLog(conversation_id=conversation.id, **d))
+    turn = _turn_record(result, time.perf_counter() - started, conversation.id)
+    _record_turn_events(db, customer_id, conversation.id, question.id, result, turn.outcome, now)
     db.commit()
-    record_turn(_turn_record(result, time.perf_counter() - started, conversation.id), telemetry)
+    record_turn(turn, telemetry)
 
     return ChatResponse(
         conversation_id=conversation.id,
-        reply=ChatReply(content=result["reply"], ui_blocks=result["ui_blocks"]),
+        reply=ChatReply(
+            message_id=answer.id, content=result["reply"], ui_blocks=result["ui_blocks"]
+        ),
         state=customer_state(db, customer_id, now),
         handoff=handoff_view(latest_handoff(db, conversation.id)),
     )
@@ -326,7 +334,7 @@ def _owned_conversation(db: Session, conversation_id: str, customer_id: str) -> 
 
 
 def _message_out(m: Message) -> MessageOut:
-    return MessageOut(role=m.role, content=m.content, ui_blocks=m.ui_blocks or [])
+    return MessageOut(id=m.id, role=m.role, content=m.content, ui_blocks=m.ui_blocks or [])
 
 
 def _get_or_create_conversation(
@@ -393,6 +401,59 @@ def _turn_record(result: dict, latency_s: float, conversation_id: str) -> TurnRe
             {c for d in output for c in d["reason_codes"] if not c.startswith("片段:")}
         ),
         tools=tools,
+    )
+
+
+def _record_turn_events(
+    db: Session,
+    customer_id: str,
+    conversation_id: str,
+    question_id: str,
+    result: dict,
+    outcome: str,
+    now: datetime,
+) -> None:
+    """Funnel and advisor signals from this turn: which products the assistant recommended, and
+    whether it failed to answer (the advisor can follow up on the question by its message ID)."""
+    for code in recommended_codes(result["ui_blocks"]):
+        record_event(
+            db,
+            customer_id,
+            EventType.PRODUCT_RECOMMENDED,
+            now,
+            product_code=code,
+            conversation_id=conversation_id,
+        )
+    reason = outcome if outcome in ("FALLBACK", "TOOL_LIMIT", "TIMEOUT") else None
+    if reason is None and _no_source_found(result):
+        reason = "NO_SOURCE"
+    if reason:
+        record_event(
+            db,
+            customer_id,
+            EventType.AI_UNANSWERED,
+            now,
+            conversation_id=conversation_id,
+            payload={"reason": reason, "message_id": question_id},
+        )
+
+
+def _no_source_found(result: dict) -> bool:
+    """A knowledge search ran this turn, found nothing it was confident in, and the reply ended
+    up as general information with no source."""
+    searched = [
+        b
+        for m in current_turn(result["messages"])
+        if isinstance(m, ToolMessage) and m.name == "search_documents" and m.artifact
+        for b in m.artifact
+        if b.get("type") == "sources"
+    ]
+    evidence = [d for d in result["policy_decisions"] if d["checkpoint"] == "EVIDENCE"]
+    return (
+        bool(searched)
+        and not any(b.get("confident") for b in searched)
+        and bool(evidence)
+        and evidence[-1]["decision"] == "GENERAL"
     )
 
 

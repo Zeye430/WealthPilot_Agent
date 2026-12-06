@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.assessment.scoring import rating_allows
 from app.core.i18n import L
 from app.db.models import SaleReminder
+from app.events.service import EventType, record_event
 from app.products import presenter
 from app.products.catalog import Product, ProductStatus, load_catalog
 
@@ -89,6 +90,14 @@ def create_reminder(
     )
     db.add(reminder)
     db.flush()
+    record_event(
+        db,
+        customer_id,
+        EventType.REMINDER_SET,
+        now,
+        product_code=product.code,
+        payload={"source": source},
+    )
     return reminder
 
 
@@ -99,6 +108,9 @@ def cancel_reminder(db: Session, customer_id: str, reminder_id: str, now: dateti
             L("提醒不存在或已取消。", "This reminder doesn't exist or was already cancelled.")
         )
     reminder.cancelled_at = now
+    record_event(
+        db, customer_id, EventType.REMINDER_CANCELLED, now, product_code=reminder.product_code
+    )
 
 
 def reminder_view(reminder: SaleReminder) -> dict:

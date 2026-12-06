@@ -76,6 +76,28 @@ const COPY = defineCopy({
     copy: "复制请求编号",
     noData: "暂无数据",
     seconds: (s: string) => `${s} 秒`,
+    funnel: "AI 推荐的转化",
+    funnelNote: "按「客户 × 产品」计数，只计 AI 推荐之后发生的步骤；演示中确认不下单",
+    steps: {
+      PRODUCT_RECOMMENDED: "AI 推荐",
+      PRODUCT_VIEWED: "查看详情",
+      PURCHASE_PREVIEWED: "进入确认页",
+      PURCHASE_CONFIRMED: "确认买入",
+    } as Record<string, string>,
+    ofPrevious: (p: string) => `上一步的 ${p}`,
+    unanswered: "AI 未能回答",
+    unansweredReasons: { FALLBACK: "两次未通过审查", TOOL_LIMIT: "工具次数上限", TIMEOUT: "超时", NO_SOURCE: "资料中未找到" } as Record<string, string>,
+    unansweredEmpty: "所选时间内没有",
+    feedback: "回答反馈",
+    feedbackEmpty: "所选时间内还没有反馈",
+    upRate: (p: string, up: number, down: number) => `满意率 ${p}（👍 ${up} · 👎 ${down}）`,
+    downReasons: {
+      INACCURATE: "信息不准确",
+      NOT_HELPFUL: "没解决问题",
+      HARD_TO_UNDERSTAND: "看不懂",
+      OTHER: "其他",
+      UNSPECIFIED: "未选原因",
+    } as Record<string, string>,
   },
   en: {
     title: "Operations dashboard",
@@ -131,6 +153,28 @@ const COPY = defineCopy({
     copy: "Copy request ID",
     noData: "No data",
     seconds: (s: string) => `${s} s`,
+    funnel: "Conversion from AI recommendations",
+    funnelNote: "Counted per customer × product, only steps after the AI recommended it; the demo places no orders",
+    steps: {
+      PRODUCT_RECOMMENDED: "AI recommended",
+      PRODUCT_VIEWED: "Viewed details",
+      PURCHASE_PREVIEWED: "Reached confirmation",
+      PURCHASE_CONFIRMED: "Confirmed",
+    } as Record<string, string>,
+    ofPrevious: (p: string) => `${p} of previous step`,
+    unanswered: "AI couldn't answer",
+    unansweredReasons: { FALLBACK: "Failed review twice", TOOL_LIMIT: "Tool-call limit", TIMEOUT: "Timeout", NO_SOURCE: "No source found" } as Record<string, string>,
+    unansweredEmpty: "None in this period",
+    feedback: "Reply feedback",
+    feedbackEmpty: "No feedback in this period yet",
+    upRate: (p: string, up: number, down: number) => `${p} positive (👍 ${up} · 👎 ${down})`,
+    downReasons: {
+      INACCURATE: "Inaccurate",
+      NOT_HELPFUL: "Didn't help",
+      HARD_TO_UNDERSTAND: "Hard to understand",
+      OTHER: "Other",
+      UNSPECIFIED: "No reason given",
+    } as Record<string, string>,
   },
 });
 
@@ -332,6 +376,44 @@ export function OpsDashboard() {
                     .map(([i, n]) => ({ key: i, label: INTENT_LABELS[i]?.[locale] ?? i, value: n }))}
                   empty={c.noData}
                 />
+              </Panel>
+            </section>
+
+            <section className="grid gap-4 lg:grid-cols-3">
+              <Panel title={c.funnel}>
+                <Bars
+                  rows={data.funnel.map((s, i) => {
+                    const previous = i > 0 ? data.funnel[i - 1].pairs : 0;
+                    return {
+                      key: s.step,
+                      label: i > 0 && previous > 0 ? `${c.steps[s.step]} · ${c.ofPrevious(pct(s.pairs / previous))}` : c.steps[s.step],
+                      value: s.pairs,
+                    };
+                  })}
+                  empty={c.noData}
+                />
+                <p className="mt-3 text-[11px] leading-4 text-ink-3">{c.funnelNote}</p>
+              </Panel>
+              <Panel title={c.unanswered}>
+                <Bars
+                  rows={Object.entries(data.unanswered)
+                    .sort((a, b) => b[1] - a[1])
+                    .map(([r, n]) => ({ key: r, label: c.unansweredReasons[r] ?? r, value: n }))}
+                  empty={c.unansweredEmpty}
+                />
+              </Panel>
+              <Panel title={c.feedback}>
+                {data.feedback.up + data.feedback.down === 0 ? (
+                  <p className="text-sm text-ink-3">{c.feedbackEmpty}</p>
+                ) : (
+                  <>
+                    <p className="mb-3 text-sm font-semibold">{c.upRate(pct(data.feedback.up_rate ?? 0), data.feedback.up, data.feedback.down)}</p>
+                    <Bars
+                      rows={Object.entries(data.feedback.down_reasons).map(([r, n]) => ({ key: r, label: c.downReasons[r] ?? r, value: n }))}
+                      empty={c.noData}
+                    />
+                  </>
+                )}
               </Panel>
             </section>
 
